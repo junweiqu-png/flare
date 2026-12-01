@@ -21,8 +21,6 @@ def private_url(url_text, category=""):
 def validate(data):
     if not isinstance(data, dict) or not isinstance(data.get("links"), list):
         raise ValueError("导航数据必须包含 links 数组")
-    if not data["links"]:
-        raise ValueError("导航列表为空，停止生成")
     for number, item in enumerate(data["links"], 1):
         if not isinstance(item, dict) or not isinstance(item.get("name"), str) or not item["name"].strip():
             raise ValueError(f"第 {number} 个入口缺少名称")
