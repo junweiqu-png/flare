@@ -13,7 +13,11 @@
 
 ## 更新导航
 
-编辑 `data/nav.json` 后，运行 `python3 scripts/build.py` 生成根目录的 `index.html`，再一起提交到 `main`。GitHub Actions 构建并发布 `dist` 中的静态网页。公开页面不依赖 NAS 或 870 在线。
+网页右上角「编辑导航」可新增、修改、删除应用、书签及分类，调整顺序，并在本浏览器保存。可导入或导出 JSON 备份，也可恢复 GitHub 发布版。
+
+本机保存不会自动写回 GitHub。需要跨设备同步时，在编辑器点击「复制发布数据」，再点击「登录 GitHub 发布」，以仓库所有者身份在 GitHub 编辑页替换 `data/nav.json` 内容并提交；Actions 将更新所有设备使用的发布版。公开仓库不要保存私密网址或登录凭据。本机已有编辑版的设备可通过「恢复发布版」读取最新发布数据。
+
+也可直接编辑 `data/nav.json` 后，运行 `python3 scripts/build.py` 生成根目录的 `index.html`，再一起提交到 `main`。GitHub Actions 构建并发布 `dist` 中的静态网页。公开页面不依赖 NAS 或 870 在线。
 
 从原 YAML 再导入时，在装有 PyYAML 的开发环境运行：
 
@@ -22,7 +26,7 @@ python3 scripts/import_yaml.py /path/to/original-flare-directory
 python3 scripts/build.py
 ```
 
-构建和线上运行无需第三方依赖。仓库 Settings → Pages 使用 GitHub Actions；仓库根目录另保留可下载后直接打开的完整 `index.html`。GitHub Pages 托管生成的 HTML，不运行 Flare 服务端、数据库或原后台编辑器。
+构建和线上运行无需第三方依赖。仓库 Settings → Pages 使用 GitHub Actions；仓库根目录另保留可下载后直接打开的完整 `index.html`。GitHub Pages 托管生成的 HTML，不运行 Flare 服务端或数据库；新版编辑器使用本地存储和 GitHub 发布流程。
 `env.env`、数据库凭据和 ARM 可执行程序不进入仓库。
 
 原 Flare 项目：[soulteary/docker-flare](https://github.com/soulteary/docker-flare)。本仓库使用随原文件提供的 AGPL-3.0 许可证，见 `LICENSE`。
