@@ -53,7 +53,7 @@
 <dialog id="login-dialog" aria-labelledby="login-title">
 <div class="dialog-head"><h2 id="login-title">使用 GitHub 登录</h2><button class="close-button" data-close="login-dialog" aria-label="关闭登录">×</button></div>
 <p class="hint">使用导航所有者的 GitHub 账号，即可查看私密入口和同步修改。</p>
-<div id="login-intro"><button id="start-login" class="button primary">开始 GitHub 登录</button></div>
+<div id="login-intro"><button id="web-login" hidden type="button" class="button primary">用 GitHub 登录并返回</button><button id="start-login" class="button">用设备码登录</button></div>
 <div id="login-code-panel" hidden><p>在 GitHub 输入这组验证码：</p><output id="login-code" class="login-code"></output><div class="dialog-actions"><button id="copy-login-code" class="button">复制验证码</button><a id="verify-login" class="button primary" href="https://github.com/login/device" target="_blank" rel="noopener noreferrer">打开 GitHub 验证</a></div><p id="login-progress" class="hint" role="status">完成授权后，这里会自动登录。</p></div>
 <p id="login-error" class="form-error" role="alert" hidden></p>
 </dialog>
