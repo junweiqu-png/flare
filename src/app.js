@@ -14,6 +14,7 @@ let privateCount = SEED.privateCount || 0, category = null, dragged = null, logi
 let importPending = null, renamedCategory = null, editorVersion = 0;
 let mode = local.get('network') === 'internal' ? 'internal' : 'external';
 let toastTimer;
+if (PRIVATE_APP && document.body.dataset.flareWebLogin === 'completed') local.set('locked', '0');
 let locallyLocked = local.get('locked') === '1';
 let authEpoch = 0;
 
@@ -291,6 +292,17 @@ document.addEventListener('keydown', event => {
 });
 for (const close of document.querySelectorAll('[data-close]')) close.addEventListener('click', () => $(close.dataset.close).close());
 
+$('web-login').addEventListener('click', async () => {
+  if (!PRIVATE_APP) return;
+  $('web-login').disabled = true; $('login-error').hidden = true;
+  try {
+    const result = await api('/auth/github/start', { method: 'POST', body: {} });
+    const target = new URL(result.authorizationUrl);
+    if (target.origin !== 'https://github.com' || target.pathname !== '/login/oauth/authorize' || target.username || target.password) throw new Error('GitHub 登录地址不可用。');
+    location.assign(target.href);
+  } catch (error) { showError('login-error', error); }
+  finally { $('web-login').disabled = false; }
+});
 $('start-login').addEventListener('click', async () => {
   $('start-login').disabled = true; $('login-error').hidden = true;
   try { loginFlow = await api('/auth/device/start', { method: 'POST', body: {} }); $('login-code').textContent = loginFlow.userCode; $('login-intro').hidden = true; $('login-code-panel').hidden = false; $('login-progress').textContent = '完成 GitHub 授权后，这里会自动登录。'; schedulePoll(loginFlow.interval); }
