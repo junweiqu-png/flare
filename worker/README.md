@@ -25,3 +25,24 @@
 - `POST /auth/logout`：撤销当前会话并清除 Cookie。
 
 个人区 API 不接受公开 GitHub Pages 来源的跨站访问。Cookie 会话默认 30 天；退出会撤销服务端会话，页面同时清除内存中的私密内容。当前版本不缓存私密页面数据用于离线阅读。
+
+## 可选：网页登录（跳转 GitHub，不抄设备码）
+
+现有设备码正常情况下无需改动。仅当需要浏览器直接跳回时，先部署候选 Worker
+且保持网页登录开关关闭。GitHub OAuth App 回调必须精确指向 Worker 的
+/auth/github/callback（保留 Enable Device Flow）。已有其他网页流程依赖原回调时，
+使用独立 OAuth App，把公开的 Client ID 设为 GITHUB_WEB_CLIENT_ID，不更改原应用。
+不开启回调通配，不添加 repo、gist、read:user 等权限。
+
+- 在 Worker 的 **Secret** 设置 GITHUB_WEB_CLIENT_SECRET。不要把它放到源码、
+  普通变量、聊天、测试样本或日志；本候选不包含任何生产凭据。
+- 把 Worker 环境变量 GITHUB_WEB_CALLBACK_URL 设为完整、精确的 HTTPS 回调，
+  如 https://flare-nav-sync.junweiqu.workers.dev/auth/github/callback。
+- 最后才设 GITHUB_WEB_LOGIN 为 true。缺 Secret、确定的回调、有效的 Client ID 或开关，
+  网页登录入口不显示，两条新接口不可用。可立刻关闭开关退回设备码；已有会话继续有效。
+
+网页登录只在 Worker 个人页开放。沿用现有 login_flows、sessions 和数据库，
+不需迁移。短时一次性 state 和 PKCE 绑定浏览器；仅允许配置的所有者，拒绝额外授权范围，
+不保留 GitHub 令牌。浏览器登录成功后只跳回本 Worker 的 /app。
+测试：npm test。真实上线前在同一浏览器验收网页登录返回、关闭开关后设备码仍可用，
+再用无会话窗口确认私密入口不可见。
