@@ -214,8 +214,8 @@ async function routes(request, env) {
   const url = new URL(request.url), path = url.pathname, method = request.method;
   if (path === '/' || path === '/app') return new Response(APP_HTML, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer', 'X-Content-Type-Options': 'nosniff' } });
   if (path === '/version.json') return reply({ buildId: APP_BUILD_ID });
-  if (path === '/health') return reply({ service: 'Flare 导航同步', ready: Boolean(env.DB && env.GITHUB_CLIENT_ID && !env.GITHUB_CLIENT_ID.startsWith('SET_') && '308556221'), schemaVersion: 2 });
-  if (!env.DB || !'308556221') fail('同步服务尚未配置完成。', 503);
+  if (path === '/health') return reply({ service: 'Flare 导航同步', ready: Boolean(env.DB && env.GITHUB_CLIENT_ID && !env.GITHUB_CLIENT_ID.startsWith('SET_')), schemaVersion: 2 });
+  if (!env.DB) fail('同步服务尚未配置完成。', 503);
   if (path === '/auth/device/start' && method === 'POST') return startLogin(request, env);
   if (path === '/auth/device/poll' && method === 'POST') return pollLogin(request, env);
   if (path === '/api/public' && method === 'GET') {
