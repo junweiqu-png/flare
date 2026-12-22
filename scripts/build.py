@@ -57,7 +57,7 @@ def main():
 
     out = ROOT / 'dist'
     out.mkdir(exist_ok=True)
-    page = "<!doctype html><html lang=\"zh-CN\"><head><meta charset=\"utf-8\"><meta name=\"referrer\" content=\"no-referrer\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Flare 导航已迁移</title><meta http-equiv=\"refresh\" content=\"0; url=https://flare.afca.eu.org/\"></head><body><a href=\"https://flare.afca.eu.org/\">进入群晖导航</a> · <a href=\"https://flare-nav-sync.junweiqu.workers.dev/app\">云端编辑</a></body></html>"
+    page = "<!doctype html><html lang=\"zh-CN\"><head><meta charset=\"utf-8\"><meta name=\"referrer\" content=\"no-referrer\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Flare 导航已迁移</title><meta http-equiv=\"refresh\" content=\"0; url=https://nav.afca.eu.org/\"></head><body><a href=\"https://flare.afca.eu.org/\">进入群晖导航</a> · <a href=\"https://nav.afca.eu.org/\">云端编辑</a></body></html>"
     for target in [out / 'index.html', ROOT / 'index.html']:
         target.write_text(page)
     (out / '.nojekyll').write_text('')
