@@ -8,3 +8,5 @@
 * 独立构建：Node 24+ 与 Python 3，运行 npm test / npm run build。将 dist-worker/worker.mjs 作为原 Worker 的新版本部署；不随意重建绑定/配置。不在 git main、GitHub Pages、NAS、域名入口或用户账号发布额外变更。
 * 验收：从正式主域浏览器公开读取、本人输入密码、私密显示、退出后不可读、另一浏览器无编辑权。以模拟数据验收真实写入/刷新；如需实库写入测试，先确认覆盖范围并使用可撤回的测试条目。真实 Worker 没有从源站/浏览器两端通过前不得称已上线验收。
 * 回滚：还原上一版 Worker 和对应配置，保留 D1 中已发生的正常书签编辑；不还原 D1 除非确认独立数据损坏。GitHub OAuth App 此阶段无需删除或撤销，防止破坏其他应用/回滚。数据库 schema 不发生迁移。使用旧版会恢复旧认证，留意仍在有效期内的旧会话。
+
+The canonical entry passes password authentication via POST /auth/device/poll with an explicit site-password-v1 marker: this is only a transport-compatibility alias, not GitHub OAuth. /health reports only configured or needs_setup, never credential material.

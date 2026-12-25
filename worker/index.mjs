@@ -47,9 +47,12 @@ async function getSession(request, env) {
   if (!row || row.expires_at <= Date.now() || row.github_id !== adminMarker) fail('登录已过期，请重新登录。', 401);
   return { login: '管理员', hash, expires_at: row.expires_at };
 }
-async function login(request, env) {
-  if (!secretReady(env)) fail('管理登录尚未配置。', 503);
+async function login(request, env, compatibility = false) {
   const input = await bodyJSON(request, 2048);
+  // The canonical entry permits only this historical POST pathname. Old OAuth
+  // bodies are never handled; no GitHub, token polling or outbound call.
+  if (compatibility && input?.mode !== 'site-password-v1') return reply({message:'此登录方式不可用。'},404);
+  if (!secretReady(env)) fail('管理登录尚未配置。',503);
   if (typeof input?.password !== 'string' || enc.encode(input.password).length > 256) fail('请输入管理密码。', 400);
   const now=Date.now(), windowMs=15*60*1000, window=Math.floor(now/windowMs);
   const ipHash=await hashToken(request.headers.get('CF-Connecting-IP')||'unknown');
@@ -65,9 +68,14 @@ async function routes(request, env) {
   const url = new URL(request.url), path = url.pathname, method = request.method;
   if (path === '/' || path === '/app') return new Response(APP_HTML, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer', 'X-Content-Type-Options': 'nosniff' } });
   if (path === '/version.json') return reply({ buildId: APP_BUILD_ID });
-  if (path === '/health') return reply({service:'Flare 导航同步', ready:Boolean(env.DB && secretReady(env)), schemaVersion: 2});
+  if (path === '/health') {
+    const ok=secretReady(env); // Private Worker logs: no value, length, hash, URL or IP.
+    if (!ok) console.info('Flare admin config:', typeof env.ADMIN_PASSWORD==='string'?'update_required':'binding_absent');
+    return reply({service:'Flare 导航同步',ready:Boolean(env.DB && ok),authSetup:ok?'configured':'needs_setup',schemaVersion:2});
+  }
   if (!env.DB) fail('同步服务尚未配置完成。', 503);
   if (path === '/auth/password' && method === 'POST') return login(request, env);
+  if (path === '/auth/device/poll' && method === 'POST') return login(request, env, true);
   if (path.startsWith('/auth/') && path !== '/auth/logout') return reply({message:'此登录方式不可用。'},404);
   if (path === '/api/public' && method === 'GET') {
     const row = await env.DB.prepare("SELECT document, version, updated_at FROM navigation WHERE id = 'main'").first();

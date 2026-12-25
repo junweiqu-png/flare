@@ -296,7 +296,7 @@ $('admin-login-form').addEventListener('submit', async event => {
   const field=$('admin-password'), submit=$('start-login');
   submit.disabled=true; $('login-error').hidden=true;
   try {
-    await api('/auth/password',{method:'POST',body:{password:field.value}});
+    await api('/auth/device/poll',{method:'POST',body:{mode:'site-password-v1',password:field.value}});
     field.value=''; authEpoch++; locallyLocked=false; local.set('locked','0');
     $('login-dialog').close(); await refresh();
     if (owner) toast('已解锁，可以管理书签。');

@@ -80,7 +80,7 @@ test('实际管理登录、保存、刷新、退出；旧会话及第三方登�
  try {
  const denied=await login(env,key());assert.equal(denied.status,401);assert.equal(denied.headers.get('Set-Cookie'),null);
  assert.equal((await handle(request('/auth/device/start',{method:'POST',session:false}),env)).status,404);
- assert.equal((await handle(request('/auth/device/poll',{method:'POST',session:false}),env)).status,404);
+ assert.equal((await handle(request('/auth/device/poll',{method:'POST',session:false,body:{flowId:'legacy'}}),env)).status,404);
  const r=await login(env,env.ADMIN_PASSWORD);assert.equal(r.status,200);
  const cookie=r.headers.get('set-cookie');assert.match(cookie,/^__Host-flare_admin_v1=[a-f0-9]{64}; Path=\/; HttpOnly; Secure; SameSite=Strict/);
  assert.deepEqual(Object.keys(await r.json()).sort(),['expiresAt','login']);
@@ -109,5 +109,18 @@ test('主域名代理下可登录保存；登录页和公开内容不含密钥',
  const req=new Request(origin+'/api/state',{method:'PUT',headers:{Origin:'https://nav.afca.eu.org',Cookie:r.headers.get('Set-Cookie').split(';')[0],'Content-Type':'application/json'},body:JSON.stringify({expectedVersion:0,state:demoState()})});
  assert.equal((await handle(req,env)).status,200);
  for(const path of ['/','/health','/api/public']){const body=await(await handle(request(path,{session:false}),env)).text();assert.ok(!body.includes(env.ADMIN_PASSWORD));assert.ok(!body.includes('测试私密入口'));if(path==='/'){assert.match(body,/type="password"/);assert.ok(!body.includes('GitHub 登录'));}}
+ env.DB.close();
+});
+
+test('域名白名单兼容路径只认本站密码协议，旧 OAuth 负载不再执行',async()=>{
+ const env=setup(), invoke=(o) => handle(request('/auth/device/poll',{method:'POST',site:'https://nav.afca.eu.org',session:false,body:o}),env);
+ assert.equal((await invoke({deviceCode:'old'})).status,404);
+ assert.equal((await invoke({mode:'site-password-v1',password:key()})).status,401);
+ assert.equal((await invoke({mode:'site-password-v1',password:env.ADMIN_PASSWORD})).status,200);
+ for(const expected of ['ready','update_required','absent']){
+   if(expected==='update_required')env.ADMIN_PASSWORD='not-a-valid-password'.substring(0,5);
+   if(expected==='absent')delete env.ADMIN_PASSWORD;
+   assert.equal((await(await handle(request('/health',{session:false}),env)).json()).authSetup,expected==='ready'?'configured':'needs_setup');
+ }
  env.DB.close();
 });
