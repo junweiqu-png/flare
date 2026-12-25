@@ -9,7 +9,9 @@ const fail = (message, status = 400) => { throw Object.assign(new Error(message)
 const hex = bytes => Array.from(bytes, x => x.toString(16).padStart(2, '0')).join('');
 const randomToken = () => hex(crypto.getRandomValues(new Uint8Array(32)));
 const hashToken = async text => hex(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))));
-const cookieName = '__Host-flare_admin_v1';
+// The existing canonical proxy whitelists the previous cookie name.
+// New HMAC and the admin-only marker still reject all legacy OAuth tokens.
+const cookieName = '__Host-flare_session';
 const sessionCookie = token => `${cookieName}=${token}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${SESSION_AGE / 1000}`;
 
 async function bodyJSON(request, limit = BODY_LIMIT) {

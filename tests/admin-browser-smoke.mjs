@@ -13,8 +13,12 @@ const server=createServer(async(req,res)=>{
  try{
  const u='http://127.0.0.1:'+server.address().port+req.url;
  const parts=[];for await(const chunk of req) parts.push(chunk);
- const r=await handle(new Request(u,{method:req.method,headers:req.headers,...(['GET','HEAD'].includes(req.method)?{}:{body:Buffer.concat(parts)})}),env);
- res.writeHead(r.status,Object.fromEntries(r.headers));res.end(await r.text());
+ // Synthetic existing edge filter to catch cookie renames: preserve only
+ // its compatible name for both directions. No real production data.
+ const headers={...req.headers};headers.cookie=(headers.cookie||'').split(';').filter(s=>s.trim().startsWith('__Host-flare_session=')).join(';');
+ const r=await handle(new Request(u,{method:req.method,headers,...(['GET','HEAD'].includes(req.method)?{}:{body:Buffer.concat(parts)})}),env);
+ const outgoing=Object.fromEntries(r.headers);if(outgoing['set-cookie']&&!outgoing['set-cookie'].startsWith('__Host-flare_session='))delete outgoing['set-cookie'];
+ res.writeHead(r.status,outgoing);res.end(await r.text());
  }catch(e){res.writeHead(500);res.end('test server error');}
 });
 await new Promise(ok=>server.listen(0,'127.0.0.1',ok));const base='http://127.0.0.1:'+server.address().port;

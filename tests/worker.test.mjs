@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createHmac, timingSafeEqual, randomBytes } from 'node:crypto';
+import { createHmac, createHash, timingSafeEqual, randomBytes } from 'node:crypto';
 // Node shim for documented Workers WebCrypto extension; does not replace comparison semantics.
 crypto.subtle.timingSafeEqual ??= (a,b)=>timingSafeEqual(Buffer.from(a),Buffer.from(b));
 import { handle } from '../worker/index.mjs';
@@ -15,7 +15,7 @@ async function ownerSession(env, id='local-admin-v1') {
  await env.DB.prepare('INSERT INTO sessions (token_hash, github_id, login, expires_at) VALUES (?, ?, ?, ?)').bind(hash,id,'owner',Date.now()+60_000).run();
 }
 function request(path, { method = 'GET', body, session = true, site = origin } = {}) {
-  return new Request(origin + path, { method, headers: { ...(site ? { Origin: site } : {}), ...(session ? { Cookie: '__Host-flare_admin_v1=' + token } : {}), ...(body ? { 'Content-Type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
+  return new Request(origin + path, { method, headers: { ...(site ? { Origin: site } : {}), ...(session ? { Cookie: '__Host-flare_session=' + token } : {}), ...(body ? { 'Content-Type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
 }
 async function seed(env) { await ownerSession(env); const r = await handle(request('/api/state', { method: 'PUT', body: { expectedVersion: 0, state: demoState() } }), env); assert.equal(r.status, 200); }
 
@@ -70,7 +70,7 @@ test('验证无效输入与超大请求，不写入损坏数据', async () => {
   const env = setup(); await seed(env);
   const invalid = demoState(); invalid.links[0].url = 'javascript:alert(1)';
   assert.equal((await handle(request('/api/state', { method: 'PUT', body: { expectedVersion: 1, state: invalid } }), env)).status, 400);
-  const oversized = new Request(origin + '/api/state', { method: 'PUT', headers: { Origin: origin, Cookie: '__Host-flare_admin_v1=' + token, 'Content-Type': 'application/json', 'Content-Length': '1600000' }, body: '{}' });
+  const oversized = new Request(origin + '/api/state', { method: 'PUT', headers: { Origin: origin, Cookie: '__Host-flare_session=' + token, 'Content-Type': 'application/json', 'Content-Length': '1600000' }, body: '{}' });
   assert.equal((await handle(oversized, env)).status, 413); env.DB.close();
 });
 
@@ -82,7 +82,7 @@ test('实际管理登录、保存、刷新、退出；旧会话及第三方登�
  assert.equal((await handle(request('/auth/device/start',{method:'POST',session:false}),env)).status,404);
  assert.equal((await handle(request('/auth/device/poll',{method:'POST',session:false,body:{flowId:'legacy'}}),env)).status,404);
  const r=await login(env,env.ADMIN_PASSWORD);assert.equal(r.status,200);
- const cookie=r.headers.get('set-cookie');assert.match(cookie,/^__Host-flare_admin_v1=[a-f0-9]{64}; Path=\/; HttpOnly; Secure; SameSite=Strict/);
+ const cookie=r.headers.get('set-cookie');assert.match(cookie,/^__Host-flare_session=[a-f0-9]{64}; Path=\/; HttpOnly; Secure; SameSite=Strict/);
  assert.deepEqual(Object.keys(await r.json()).sort(),['expiresAt','login']);
  const call=(path,method='GET',body=null)=>handle(new Request(origin+path,{method,headers:{Origin:origin,Cookie:cookie.split(';')[0],'Content-Type':'application/json'},body:body?JSON.stringify(body):null}),env);
  assert.equal((await call('/api/me')).status,200);assert.equal((await call('/api/state','PUT',{expectedVersion:0,state:demoState()})).status,200);
@@ -122,5 +122,15 @@ test('域名白名单兼容路径只认本站密码协议，旧 OAuth 负载不�
    if(expected==='absent')delete env.ADMIN_PASSWORD;
    assert.equal((await(await handle(request('/health',{session:false}),env)).json()).authSetup,expected==='ready'?'configured':'needs_setup');
  }
+ env.DB.close();
+});
+
+test('复用 Cookie 传输名称但绝不恢复旧 GitHub 会话',async()=>{
+ const env=setup();
+ const legacyHash=createHash('sha256').update(token).digest('hex');
+ await env.DB.prepare('INSERT INTO sessions (token_hash, github_id, login, expires_at) VALUES (?, ?, ?, ?)').bind(legacyHash,'308556221','old owner',Date.now()+60000).run();
+ assert.equal((await handle(request('/api/state'),env)).status,401);
+ const legacyToken=await login(env,env.ADMIN_PASSWORD);
+ assert.match(legacyToken.headers.get('Set-Cookie'),/^__Host-flare_session=[a-f0-9]{64}; Path=\/; HttpOnly; Secure; SameSite=Strict;/);
  env.DB.close();
 });

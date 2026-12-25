@@ -300,7 +300,7 @@ $('admin-login-form').addEventListener('submit', async event => {
     field.value=''; authEpoch++; locallyLocked=false; local.set('locked','0');
     $('login-dialog').close(); await refresh();
     if (owner) toast('已解锁，可以管理书签。');
-    else toast('登录后未能读取管理状态，请刷新重试。');
+    else toast('管理会话还未同步，请稍后重试。');
   } catch(error){showError('login-error',error);field.select();}
   finally{submit.disabled=false;}
 });

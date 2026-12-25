@@ -10,3 +10,5 @@
 * 回滚：还原上一版 Worker 和对应配置，保留 D1 中已发生的正常书签编辑；不还原 D1 除非确认独立数据损坏。GitHub OAuth App 此阶段无需删除或撤销，防止破坏其他应用/回滚。数据库 schema 不发生迁移。使用旧版会恢复旧认证，留意仍在有效期内的旧会话。
 
 The canonical entry passes password authentication via POST /auth/device/poll with an explicit site-password-v1 marker: this is only a transport-compatibility alias, not GitHub OAuth. /health reports only configured or needs_setup, never credential material.
+
+Compatibility: retain the original __Host-flare_session Cookie transport name. Only HMAC-hashed local-admin-v1 sessions are accepted; legacy GitHub sessions remain invalid. The browser smoke test includes a synthetic edge cookie allowlist.
