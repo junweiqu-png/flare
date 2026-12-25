@@ -10,7 +10,7 @@ const local = {
   set(key, value) { try { localStorage.setItem('flare-v2-' + key, value); } catch {} },
 };
 let state = normalizeState(SEED), version = 0, owner = null, busy = false, managing = false;
-let privateCount = SEED.privateCount || 0, category = null, dragged = null, loginFlow = null, loginTimer = null;
+let privateCount = SEED.privateCount || 0, category = null, dragged = null;
 let importPending = null, renamedCategory = null, editorVersion = 0;
 let mode = local.get('network') === 'internal' ? 'internal' : 'external';
 let toastTimer;
@@ -194,8 +194,8 @@ function render() {
   $('footer-count').textContent = owner ? `${active.length} 个入口 · ${active.filter(x => x.private).length} 个私密 · ${state.categories.length} 个分类` : `${active.length} 个公开入口 · ${privateCount} 个私密入口需登录`;
   $('private-notice').hidden = Boolean(owner) || !privateCount;
   $('private-notice-text').textContent = `另有 ${privateCount} 个私密入口，登录后显示名称和地址。`;
-  $('account').textContent = owner ? '退出登录' : 'GitHub 登录';
-  $('account').title = owner ? `当前 GitHub 账号：${owner}` : '打开个人导航并使用 GitHub 登录';
+  $('account').textContent = owner ? '退出登录' : '管理登录';
+  $('account').title = owner ? '当前已解锁管理' : '输入管理密码以编辑书签';
   document.body.classList.toggle('manage-mode', Boolean(owner && managing)); $('manage').setAttribute('aria-pressed', String(managing)); $('manage').textContent = managing ? '完成整理' : '整理';
   $('network-external').setAttribute('aria-pressed', String(mode === 'external')); $('network-internal').setAttribute('aria-pressed', String(mode === 'internal'));
   $('category-options').replaceChildren(...[...new Set([...state.categories, '常用应用'])].map(x => { const o = document.createElement('option'); o.value = x; return o; }));
@@ -291,20 +291,20 @@ document.addEventListener('keydown', event => {
 });
 for (const close of document.querySelectorAll('[data-close]')) close.addEventListener('click', () => $(close.dataset.close).close());
 
-$('start-login').addEventListener('click', async () => {
-  $('start-login').disabled = true; $('login-error').hidden = true;
-  try { loginFlow = await api('/auth/device/start', { method: 'POST', body: {} }); $('login-code').textContent = loginFlow.userCode; $('login-intro').hidden = true; $('login-code-panel').hidden = false; $('login-progress').textContent = '完成 GitHub 授权后，这里会自动登录。'; schedulePoll(loginFlow.interval); }
-  catch (error) { showError('login-error', error); } finally { $('start-login').disabled = false; }
+$('admin-login-form').addEventListener('submit', async event => {
+  event.preventDefault();
+  const field=$('admin-password'), submit=$('start-login');
+  submit.disabled=true; $('login-error').hidden=true;
+  try {
+    await api('/auth/password',{method:'POST',body:{password:field.value}});
+    field.value=''; authEpoch++; locallyLocked=false; local.set('locked','0');
+    $('login-dialog').close(); await refresh();
+    if (owner) toast('已解锁，可以管理书签。');
+    else toast('登录后未能读取管理状态，请刷新重试。');
+  } catch(error){showError('login-error',error);field.select();}
+  finally{submit.disabled=false;}
 });
-$('copy-login-code').addEventListener('click', async () => { try { await navigator.clipboard.writeText($('login-code').textContent); toast('验证码已复制。'); } catch { toast('请长按验证码复制。'); } });
-function schedulePoll(seconds) { clearTimeout(loginTimer); loginTimer = setTimeout(pollLogin, Math.max(seconds, 5) * 1000); }
-async function pollLogin() {
-  if (!loginFlow || !$('login-dialog').open) return;
-  try { const result = await api('/auth/device/poll', { method: 'POST', body: { flowToken: loginFlow.flowToken } }); if (result.pending) { schedulePoll(result.interval); return; } loginFlow = null; authEpoch++; locallyLocked = false; local.set('locked', '0'); $('login-dialog').close(); await refresh(); toast('已登录，私密入口和修改会跨设备同步。'); }
-  catch (error) { if (error.status && [401, 403, 410].includes(error.status)) { loginFlow = null; $('login-intro').hidden = false; $('login-code-panel').hidden = true; showError('login-error', error); } else { $('login-progress').textContent = '连接暂时中断，正在重试…'; schedulePoll(10); } }
-}
-$('login-dialog').addEventListener('close', () => { clearTimeout(loginTimer); loginFlow = null; $('login-code').textContent = ''; $('login-intro').hidden = false; $('login-code-panel').hidden = true; });
-
+$('login-dialog').addEventListener('close',()=>{$('admin-password').value='';});
 async function checkVersion() { if (location.protocol === 'file:') return; try { const response = await fetch(new URL('version.json', PRIVATE_APP ? location.origin + '/' : location.href), { cache: 'no-store' }); if (response.ok) { const next = await response.json(); $('update-notice').hidden = !next.buildId || next.buildId === CONFIG.buildId; } } catch {} }
 $('update-page').addEventListener('click', () => { if (anyDialog()) { toast('请先保存或关闭正在编辑的内容。'); return; } const url = new URL(location.href); url.searchParams.set('v', Date.now()); location.replace(url.href); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && !anyDialog() && !busy) { refresh({ quiet: true }); checkVersion(); } });

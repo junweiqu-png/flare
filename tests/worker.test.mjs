@@ -1,16 +1,21 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
+import { createHmac, timingSafeEqual, randomBytes } from 'node:crypto';
+// Node shim for documented Workers WebCrypto extension; does not replace comparison semantics.
+crypto.subtle.timingSafeEqual ??= (a,b)=>timingSafeEqual(Buffer.from(a),Buffer.from(b));
 import { handle } from '../worker/index.mjs';
 import { LocalD1, demoState } from './db.mjs';
 
 const origin = 'https://sync.example';
 const token = 'a'.repeat(64);
-const sha = text => createHash('sha256').update(text).digest('hex');
-function setup() { return { DB: new LocalD1(), SITE_URL: 'https://junweiqu-png.github.io/flare/', ALLOWED_GITHUB_ID: '308556221', GITHUB_CLIENT_ID: 'public-test-client' }; }
-async function ownerSession(env, id = env.ALLOWED_GITHUB_ID) { await env.DB.prepare('INSERT INTO sessions (token_hash, github_id, login, expires_at) VALUES (?, ?, ?, ?)').bind(sha(token), id, 'owner', Date.now() + 60_000).run(); }
+const key=()=>randomBytes(32).toString('base64url');
+function setup() { return { DB:new LocalD1(), SITE_URL:'https://nav.afca.eu.org', ADMIN_PASSWORD:key() }; }
+async function ownerSession(env, id='local-admin-v1') {
+ const hash=createHmac('sha256',env.ADMIN_PASSWORD).update('flare-session-v1:'+token).digest('hex');
+ await env.DB.prepare('INSERT INTO sessions (token_hash, github_id, login, expires_at) VALUES (?, ?, ?, ?)').bind(hash,id,'owner',Date.now()+60_000).run();
+}
 function request(path, { method = 'GET', body, session = true, site = origin } = {}) {
-  return new Request(origin + path, { method, headers: { ...(site ? { Origin: site } : {}), ...(session ? { Cookie: '__Host-flare_session=' + token } : {}), ...(body ? { 'Content-Type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
+  return new Request(origin + path, { method, headers: { ...(site ? { Origin: site } : {}), ...(session ? { Cookie: '__Host-flare_admin_v1=' + token } : {}), ...(body ? { 'Content-Type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
 }
 async function seed(env) { await ownerSession(env); const r = await handle(request('/api/state', { method: 'PUT', body: { expectedVersion: 0, state: demoState() } }), env); assert.equal(r.status, 200); }
 
@@ -18,12 +23,12 @@ test('匿名请求无法读取、初始化、修改或退出其他人的会话',
   const env = setup();
   for (const [path, method] of [['/api/state', 'GET'], ['/api/state', 'PUT'], ['/auth/logout', 'POST']]) assert.equal((await handle(request(path, { method, session: false }), env)).status, 401);
   await ownerSession(env, 'another-owner');
-  assert.equal((await handle(request('/api/state'), env)).status, 403); env.DB.close();
+  assert.equal((await handle(request('/api/state'), env)).status, 401); env.DB.close();
 });
 
 test('公开 API 二次过滤私密数据，且不允许携带跨站凭据读取个人区', async () => {
   const env = setup(); await seed(env);
-  const r = await handle(request('/api/public', { session: false, site: 'https://junweiqu-png.github.io' }), env), data = await r.json();
+  const r = await handle(request('/api/public', { session: false, site: 'https://nav.afca.eu.org' }), env), data = await r.json();
   assert.equal(r.status, 200); assert.equal(data.state.links.length, 1); assert.equal(data.state.privateCount, 1);
   assert.ok(!JSON.stringify(data).includes('192.168')); assert.ok(!JSON.stringify(data).includes('测试私密入口'));
   assert.equal(r.headers.get('Access-Control-Allow-Credentials'), null);
@@ -57,7 +62,7 @@ test('软删除从公开列表移除，恢复后保留原地址与排序', async
 test('退出后旧会话立即失效，Cookie 为 HttpOnly、Secure 和 SameSite', async () => {
   const env = setup(); await seed(env);
   const r = await handle(request('/auth/logout', { method: 'POST', body: {} }), env);
-  assert.equal(r.status, 200); assert.match(r.headers.get('Set-Cookie'), /HttpOnly; Secure; SameSite=Lax; Max-Age=0/);
+  assert.equal(r.status, 200); assert.match(r.headers.get('Set-Cookie'), /HttpOnly; Secure; SameSite=Strict; Max-Age=0/);
   assert.equal((await handle(request('/api/state'), env)).status, 401); env.DB.close();
 });
 
@@ -65,36 +70,44 @@ test('验证无效输入与超大请求，不写入损坏数据', async () => {
   const env = setup(); await seed(env);
   const invalid = demoState(); invalid.links[0].url = 'javascript:alert(1)';
   assert.equal((await handle(request('/api/state', { method: 'PUT', body: { expectedVersion: 1, state: invalid } }), env)).status, 400);
-  const oversized = new Request(origin + '/api/state', { method: 'PUT', headers: { Origin: origin, Cookie: '__Host-flare_session=' + token, 'Content-Type': 'application/json', 'Content-Length': '1600000' }, body: '{}' });
+  const oversized = new Request(origin + '/api/state', { method: 'PUT', headers: { Origin: origin, Cookie: '__Host-flare_admin_v1=' + token, 'Content-Type': 'application/json', 'Content-Length': '1600000' }, body: '{}' });
   assert.equal((await handle(oversized, env)).status, 413); env.DB.close();
 });
 
-test('GitHub 登录仅确认所有者，丢弃提供商令牌，浏览器只接收安全 Cookie', async () => {
-  const env = setup(), originalFetch = globalThis.fetch;
-  globalThis.fetch = async url => {
-    if (String(url).endsWith('/login/device/code')) return Response.json({ device_code: 'test-device-code', user_code: 'ABCD-EFGH', verification_uri: 'https://github.com/login/device', interval: 5, expires_in: 900 });
-    if (String(url).endsWith('/login/oauth/access_token')) return Response.json({ access_token: 'test-provider-token-never-store' });
-    if (String(url) === 'https://api.github.com/user') return Response.json({ id: 308556221, login: 'owner' });
-    throw new Error('Unexpected URL');
-  };
-  try {
-    const start = await (await handle(request('/auth/device/start', { method: 'POST', body: {}, session: false }), env)).json();
-    assert.equal(start.userCode, 'ABCD-EFGH'); assert.ok(!start.deviceCode);
-    env.DB.sql.exec('UPDATE login_flows SET next_poll_at = 0');
-    const result = await handle(request('/auth/device/poll', { method: 'POST', body: { flowToken: start.flowToken }, session: false }), env);
-    const body = await result.json(); assert.equal(body.login, 'owner'); assert.ok(!body.token);
-    assert.match(result.headers.get('Set-Cookie'), /__Host-flare_session=[a-f0-9]{64}; Path=\/; HttpOnly; Secure; SameSite=Lax/);
-    const dump = env.DB.sql.prepare('SELECT payload FROM login_flows').all(); assert.ok(!JSON.stringify(dump).includes('test-provider-token-never-store'));
-    assert.ok(!dump[0].payload.includes('test-device-code'));
-  } finally { globalThis.fetch = originalFetch; env.DB.close(); }
+const login=(env,password, site=origin)=>handle(request('/auth/password',{method:'POST',session:false,site,body:{password}}),env);
+test('实际管理登录、保存、刷新、退出；旧会话及第三方登录不可用',async()=>{
+ const env=setup(), previous=globalThis.fetch; globalThis.fetch=()=>{throw Error('no external network allowed')};
+ try {
+ const denied=await login(env,key());assert.equal(denied.status,401);assert.equal(denied.headers.get('Set-Cookie'),null);
+ assert.equal((await handle(request('/auth/device/start',{method:'POST',session:false}),env)).status,404);
+ assert.equal((await handle(request('/auth/device/poll',{method:'POST',session:false}),env)).status,404);
+ const r=await login(env,env.ADMIN_PASSWORD);assert.equal(r.status,200);
+ const cookie=r.headers.get('set-cookie');assert.match(cookie,/^__Host-flare_admin_v1=[a-f0-9]{64}; Path=\/; HttpOnly; Secure; SameSite=Strict/);
+ assert.deepEqual(Object.keys(await r.json()).sort(),['expiresAt','login']);
+ const call=(path,method='GET',body=null)=>handle(new Request(origin+path,{method,headers:{Origin:origin,Cookie:cookie.split(';')[0],'Content-Type':'application/json'},body:body?JSON.stringify(body):null}),env);
+ assert.equal((await call('/api/me')).status,200);assert.equal((await call('/api/state','PUT',{expectedVersion:0,state:demoState()})).status,200);
+ assert.equal((await (await call('/api/state')).json()).state.links.length,2);
+ assert.equal((await call('/auth/logout','POST',{})).status,200);assert.equal((await call('/api/state')).status,401);
+ }finally{globalThis.fetch=previous;env.DB.close();}
 });
-
-test('GitHub 账号不匹配时不创建会话', async () => {
-  const env = setup(), originalFetch = globalThis.fetch;
-  globalThis.fetch = async url => String(url).endsWith('/login/device/code') ? Response.json({ device_code: 'test-code', user_code: 'ABCD-EFGH', verification_uri: 'https://github.com/login/device', interval: 5, expires_in: 900 }) : String(url).endsWith('/login/oauth/access_token') ? Response.json({ access_token: 'test-only' }) : Response.json({ id: 123, login: 'someone-else' });
-  try {
-    const start = await (await handle(request('/auth/device/start', { method: 'POST', body: {}, session: false }), env)).json(); env.DB.sql.exec('UPDATE login_flows SET next_poll_at = 0');
-    assert.equal((await handle(request('/auth/device/poll', { method: 'POST', body: { flowToken: start.flowToken }, session: false }), env)).status, 403);
-    assert.equal(env.DB.sql.prepare('SELECT COUNT(*) AS n FROM sessions').get().n, 0);
-  } finally { globalThis.fetch = originalFetch; env.DB.close(); }
+test('未配置密钥禁用管理、公开仍可用；轮换撤销会话而不动数据',async()=>{
+ const env=setup();await seed(env);env.ADMIN_PASSWORD=key();
+ assert.equal((await handle(request('/api/state'),env)).status,401);
+ env.ADMIN_PASSWORD='';assert.equal((await login(env,key())).status,503);
+ const pub=await handle(request('/api/public',{session:false}),env);assert.equal(pub.status,200);assert.equal((await pub.json()).version,1);
+ env.DB.close();
+});
+test('只接受本站、拒绝跨站和无来源写入；尝试次数有限',async()=>{
+ const env=setup();
+ for(const site of ['https://untrusted.example',null]) assert.equal((await login(env,env.ADMIN_PASSWORD,site)).status,403);
+ for(let i=0;i<8;i++)assert.equal((await login(env,key())).status,401);
+ const stop=await login(env,env.ADMIN_PASSWORD);assert.equal(stop.status,429);assert.ok(+stop.headers.get('retry-after')>0);env.DB.close();
+});
+test('主域名代理下可登录保存；登录页和公开内容不含密钥',async()=>{
+ const env=setup();
+ const r=await login(env,env.ADMIN_PASSWORD,'https://nav.afca.eu.org');assert.equal(r.status,200);
+ const req=new Request(origin+'/api/state',{method:'PUT',headers:{Origin:'https://nav.afca.eu.org',Cookie:r.headers.get('Set-Cookie').split(';')[0],'Content-Type':'application/json'},body:JSON.stringify({expectedVersion:0,state:demoState()})});
+ assert.equal((await handle(req,env)).status,200);
+ for(const path of ['/','/health','/api/public']){const body=await(await handle(request(path,{session:false}),env)).text();assert.ok(!body.includes(env.ADMIN_PASSWORD));assert.ok(!body.includes('测试私密入口'));if(path==='/'){assert.match(body,/type="password"/);assert.ok(!body.includes('GitHub 登录'));}}
+ env.DB.close();
 });

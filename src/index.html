@@ -10,7 +10,7 @@
 </head>
 <body>
 <div class="shell">
-<header class="topbar"><a class="brand" href="./" aria-label="Flare 导航首页"><span class="brand-mark" aria-hidden="true">✦</span><span><strong>Flare 导航</strong><span id="greeting" class="subtle"></span></span></a><div class="top-actions"><div class="clock-block"><time id="clock"></time><span id="date" class="subtle"></span></div><button class="button icon-button" id="theme" aria-label="切换深浅主题" title="切换深浅主题">◐</button><button class="button primary" id="account">GitHub 登录</button></div></header>
+<header class="topbar"><a class="brand" href="./" aria-label="Flare 导航首页"><span class="brand-mark" aria-hidden="true">✦</span><span><strong>Flare 导航</strong><span id="greeting" class="subtle"></span></span></a><div class="top-actions"><div class="clock-block"><time id="clock"></time><span id="date" class="subtle"></span></div><button class="button icon-button" id="theme" aria-label="切换深浅主题" title="切换深浅主题">◐</button><button class="button primary" id="account">管理登录</button></div></header>
 <main>
 <div class="search-wrap"><span class="search-mark" aria-hidden="true">⌕</span><input id="search" type="search" autocomplete="off" placeholder="搜索名称、网址、分类、标签或别名" aria-label="搜索导航"><kbd class="search-shortcut">/</kbd><button id="clear-search" class="clear-search" aria-label="清空搜索" hidden>×</button></div>
 <div class="toolbar"><div class="network-mode" role="group" aria-label="首选访问地址"><button id="network-external" aria-pressed="true">外网优先</button><button id="network-internal" aria-pressed="false">内网优先</button></div><div class="toolbar-actions"><button class="button" id="add-link">＋ 新增</button><button class="button" id="manage" aria-pressed="false">整理</button><button class="button" id="tools">备份与恢复</button></div></div>
@@ -51,10 +51,9 @@
 </dialog>
 
 <dialog id="login-dialog" aria-labelledby="login-title">
-<div class="dialog-head"><h2 id="login-title">使用 GitHub 登录</h2><button class="close-button" data-close="login-dialog" aria-label="关闭登录">×</button></div>
-<p class="hint">使用导航所有者的 GitHub 账号，即可查看私密入口和同步修改。</p>
-<div id="login-intro"><button id="start-login" class="button primary">开始 GitHub 登录</button></div>
-<div id="login-code-panel" hidden><p>在 GitHub 输入这组验证码：</p><output id="login-code" class="login-code"></output><div class="dialog-actions"><button id="copy-login-code" class="button">复制验证码</button><a id="verify-login" class="button primary" href="https://github.com/login/device" target="_blank" rel="noopener noreferrer">打开 GitHub 验证</a></div><p id="login-progress" class="hint" role="status">完成授权后，这里会自动登录。</p></div>
+<div class="dialog-head"><h2 id="login-title">管理书签</h2><button class="close-button" data-close="login-dialog" aria-label="关闭登录">×</button></div>
+<p class="hint">公开书签无需登录。管理和私密书签使用独立密码。</p>
+<form id="admin-login-form" method="post"><label for="admin-password">管理密码</label><input id="admin-password" type="password" autocomplete="current-password" required maxlength="256"><button id="start-login" class="button primary" type="submit">解锁管理</button></form>
 <p id="login-error" class="form-error" role="alert" hidden></p>
 </dialog>
 

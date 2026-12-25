@@ -1,27 +1,10 @@
-# Flare 同步服务
+# 书签管理登录（独立口令候选）
 
-这是公开导航对应的独立个人区，使用 Cloudflare Workers Free 与 D1。账户保持免费套餐；超出免费额度时服务可能暂不可用，不自动升级付费。
+继续使用现有网站和现有 D1 的 DB 绑定。公开数据无需登录。管理员在同站输入个人管理密码，编辑和私密查看均由服务端核验。GitHub 仅是源代码托管，不是登录依赖。
 
-## 配置
-
-1. 在导航所有者的 GitHub 账号中创建 OAuth App。主页与回调地址填公开导航主页，并启用 Device Flow。记录公开的 Client ID；不生成 Client Secret，不申请 repo、gist 或其他数据权限。
-2. 在自己的 Cloudflare 账号创建 D1 数据库，执行 `migrations/0001_initial.sql` 的结构。该文件只有结构，没有私密导航或种子数据。
-3. 创建 Worker，把构建得到的 `dist-worker/worker.mjs` 作为 ES Module 部署。绑定 D1 到 `DB`。
-4. 配置非秘密变量 `GITHUB_CLIENT_ID`、`ALLOWED_GITHUB_ID`、`SITE_URL`。本项目所有者的公开数字 ID 为 `308556221`；`SITE_URL` 为 `https://junweiqu-png.github.io/flare/`。服务端必须核对数字 ID，不能只比较显示名称。
-5. 可配置每天一次 `15 3 * * *` 的维护任务，清理过期会话、登录流程和速率计数；不会删除导航或回收站。
-6. 打开服务 `/app`，使用所有者的 GitHub 账号验证。通过“备份与恢复”导入完整导航文件。初始化和后续写入同样检查身份及版本。
-7. 验证匿名访问 `/api/state` 被拒绝、`/api/public` 没有私密名称或地址，再把 Worker HTTPS 来源写到 `data/client-config.json` 并重新构建发布 Pages。
-
-也可以使用官方 Wrangler，替换 `wrangler.jsonc` 中的公开 Client ID 和数据库 ID，先执行迁移后部署。数据库 ID 和 Client ID 不是访问凭据。不要把任何 Cloudflare API Token、Cookie、GitHub 访问令牌或原私密导航放进仓库。
-
-## 接口
-
-- `GET /app`：个人导航页面；未登录只显示公开入口。
-- `GET /health`：配置就绪状态。
-- `GET /api/public`：经过同一隐私规则二次过滤的公开导航。
-- `POST /auth/device/start`、`POST /auth/device/poll`：仅公开身份的 GitHub 登录。
-- `GET /api/me`、`GET /api/state`：仅所有者可读取。
-- `PUT /api/state`：携带 `expectedVersion` 和 `state`；版本冲突返回 409。
-- `POST /auth/logout`：撤销当前会话并清除 Cookie。
-
-个人区 API 不接受公开 GitHub Pages 来源的跨站访问。Cookie 会话默认 30 天；退出会撤销服务端会话，页面同时清除内存中的私密内容。当前版本不缓存私密页面数据用于离线阅读。
+* 用户在 Cloudflare 的原 Worker 私下添加名为 ADMIN_PASSWORD、类型为 Secret 的加密变量。用密码管理器生成 24 个以上随机字符并保存，切勿填明文普通变量、网页源代码、聊天或仓库。服务端接受20–256字符（UTF‑8最多256字节），并限制登录频率。切换口令后，之前的管理会话自动失效。该值缺失时仍允许公开读取，拒绝管理操作。
+* 保留原生产数据库绑定、其他设置、域名、入口代理及访问统计。不创建新的生产数据库，不运行初始建表 SQL，不导入构建中的公开快照。此前的 GitHub 存量会话、授权码、旧接口均不能获得新管理权限。不会退出用户在 github.com 的账号。
+* 实施前再次确认 GitHub 发布件与生产源码、实际 Worker 版本、现存书签数量/版本和同步中的修改，并保存 D1 的可恢复点。已登录用户需在切换后重新使用管理密码；管理员口令只在服务端 Worker 中以加密 Secret 配置。
+* 独立构建：Node 24+ 与 Python 3，运行 npm test / npm run build。将 dist-worker/worker.mjs 作为原 Worker 的新版本部署；不随意重建绑定/配置。不在 git main、GitHub Pages、NAS、域名入口或用户账号发布额外变更。
+* 验收：从正式主域浏览器公开读取、本人输入密码、私密显示、退出后不可读、另一浏览器无编辑权。以模拟数据验收真实写入/刷新；如需实库写入测试，先确认覆盖范围并使用可撤回的测试条目。真实 Worker 没有从源站/浏览器两端通过前不得称已上线验收。
+* 回滚：还原上一版 Worker 和对应配置，保留 D1 中已发生的正常书签编辑；不还原 D1 除非确认独立数据损坏。GitHub OAuth App 此阶段无需删除或撤销，防止破坏其他应用/回滚。数据库 schema 不发生迁移。使用旧版会恢复旧认证，留意仍在有效期内的旧会话。

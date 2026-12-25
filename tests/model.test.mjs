@@ -1,3 +1,4 @@
+import { APP_HTML } from '../worker/generated-app.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -46,7 +47,10 @@ test('发布数据和生成页面保持公开；JSON 内嵌不形成脚本标签
   const data = JSON.parse(readFileSync(new URL('../data/nav.json', import.meta.url), 'utf8'));
   assert.equal(data.links.length + data.privateCount, data.totalCount);
   assert.ok(data.links.every(x => !x.private && !needsPrivacy(x)));
-  const page = readFileSync(new URL('../dist/index.html', import.meta.url), 'utf8');
+  const landing = readFileSync(new URL('../dist/index.html', import.meta.url),'utf8');
+  assert.ok(landing.includes('https://nav.afca.eu.org/'));
+  assert.ok(!landing.includes('id="nav-data"'));
+  const page = APP_HTML;
   assert.ok(page.includes('Content-Security-Policy'));
   const appData = page.match(/<script type="application\/json" id="nav-data">([\s\S]*?)<\/script>/)[1];
   assert.deepEqual(JSON.parse(appData), data);

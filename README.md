@@ -8,9 +8,9 @@
 
 ## 页面与同步
 
-- GitHub Pages 提供公开导航，打开网页不依赖家里的 NAS 或电脑。
-- “GitHub 登录”打开独立来源的个人导航。只有配置的 GitHub 用户 ID 可以读取私密数据和编辑；身份验证只需要 GitHub 公开身份，不申请仓库读写权限。
-- 个人导航使用 Cloudflare Worker + D1。登录会话使用 HttpOnly、Secure、SameSite=Lax Cookie，浏览器脚本和公开导航均拿不到会话令牌；GitHub 提供商令牌仅用于确认身份，不落库。
+- 主站在 nav.afca.eu.org；旧 Pages 入口不承载私密数据。
+- 公开浏览无需身份验证；管理和私密书签只用站内独立管理密码。
+- 继续使用原 Cloudflare Worker 和 D1；管控会话使用 HttpOnly、Secure、SameSite=Strict 的 Cookie。
 - 所有导航记录保存在 D1。浏览器只保存主题、首选访问地址、退出偏好和**公开**导航快照。私密条目不进入 GitHub Pages、公开 API、本地持久导航缓存或未勾选“包含私密入口”的导出。
 - 同步每次写入均检查版本。其他设备已更新时拒绝旧版本，避免静默覆盖。页面可见且没有打开编辑窗口时，每 30 秒刷新一次。
 - 删除是移入回收站，可恢复；导入按条目 ID 和完整地址去重，保留已有条目。
@@ -20,9 +20,9 @@
 
 ## 部署状态
 
-`data/client-config.json` 的 `apiBase` 是独立同步服务的 HTTPS 来源。为空时，页面明确显示快照状态，登录和编辑不会伪装成已接通。Worker 部署、数据库初始化和 GitHub 登录均完成后，再填写该地址并发布 Pages。
+个人导航同站请求 API；不需要注册或登录 GitHub。不要把公开样本导回现有 D1。
 
-同步服务部署见 [worker/README.md](worker/README.md)。源码、构建产物和迁移文件均不包含 GitHub Client Secret；当前实现使用 GitHub Device Flow，不需要 Client Secret。
+独立密码配置及原地更新/回滚见 [worker/README.md](worker/README.md)。
 
 ## 开发与检查
 
